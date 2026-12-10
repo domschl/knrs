@@ -18,6 +18,16 @@ from pathlib import Path
 import argparse
 
 
+def _sync_cmd(project_dir: Path, offline: bool) -> list[str]:
+    """Build a uv sync command, freezing when a lockfile is present."""
+    cmd = ["uv", "sync"]
+    if (project_dir / "uv.lock").exists():
+        cmd.append("--frozen")
+    if offline:
+        cmd.append("--offline")
+    return cmd
+
+
 def run_command(cmd, cwd=None):
     """Run a command and print output."""
     print(f"Running: {' '.join(cmd)} in {cwd or '.'}")
@@ -54,7 +64,7 @@ def wants_xpu(item_path):
         if not script.exists():
             return False
         result = subprocess.run(
-            ["uv", "run", "python", str(script), "--capabilities"],
+            ["uv", "run", "--no-sync", "python", str(script), "--capabilities"],
             cwd=item_path,
             capture_output=True,
             text=True,
@@ -93,7 +103,7 @@ def main():
         sys.exit(1)
 
     print("--- Syncing root project ---")
-    run_command(["uv", "sync"] + (["--offline"] if args.offline else []), cwd=root)
+    run_command(_sync_cmd(root, args.offline), cwd=root)
 
     # 2. Iterate subprocesses
     sub_dir = root / "subprocesses"
@@ -118,7 +128,7 @@ def main():
             continue
 
         print(f"\nSyncing {item.name}...")
-        run_command(["uv", "sync"] + (["--offline"] if args.offline else []), cwd=item)
+        run_command(_sync_cmd(item, args.offline), cwd=item)
 
         # macOS specific overlay for md_converter: install macocr for GPU-based Vision OCR
         if is_macos and item.name == "md_converter":
@@ -130,7 +140,7 @@ def main():
         if script.exists():
             print(f"Initializing {item.name}...")
             subprocess.run(
-                ["uv", "run", "python", str(script), "--capabilities"],
+                ["uv", "run", "--no-sync", "python", str(script), "--capabilities"],
                 cwd=item,
                 capture_output=True,
             )
