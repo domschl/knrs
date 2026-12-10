@@ -109,7 +109,8 @@ def convert(source_file: str, destination_file: str) -> None:
     from pypdf import PdfReader, PdfWriter
     from docling.datamodel.base_models import InputFormat
     from docling.document_converter import DocumentConverter, PdfFormatOption
-    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.datamodel.pipeline_options import VlmPipelineOptions
+    from docling.pipeline.vlm_pipeline import VlmPipeline
     from docling.datamodel.accelerator_options import AcceleratorOptions
 
     sys.setrecursionlimit(10000)
@@ -124,7 +125,7 @@ def convert(source_file: str, destination_file: str) -> None:
         try:
             temp_dest = destination_file + ".tmp"
             result = subprocess.run(
-                ['pandoc', source_file, '-t', 'gfm', '-o', temp_dest],
+                ['pandoc', source_file, '-t', 'gfm-raw_html', '-o', temp_dest],
                 capture_output=True, text=True, check=True
             )
             os.replace(temp_dest, destination_file)
@@ -146,10 +147,9 @@ def convert(source_file: str, destination_file: str) -> None:
             logging.getLogger("httpx").setLevel(logging.WARNING)
             warnings.filterwarnings("ignore", message="The tied weights mapping")
             
-            # Using Docling default OCR as requested (avoiding tesseract which corrupts diacritics).
-            # Enable math formula translation to latex embedded in markdown
-            pipeline_options = PdfPipelineOptions()
-            pipeline_options.do_formula_enrichment = True
+            # Use Docling VLM pipeline (defaults to granite_docling_v2_500m in docling>=2.156.0),
+            # which natively handles OCR, layout, tables, and math formulas via DocLang.
+            pipeline_options = VlmPipelineOptions()
             
             config = get_platform_config()
             device = _get_device(config.get("device", "auto"))
@@ -180,7 +180,10 @@ def convert(source_file: str, destination_file: str) -> None:
                 # Process chunk
                 converter_instance = DocumentConverter(
                     format_options={
-                        InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)
+                        InputFormat.PDF: PdfFormatOption(
+                            pipeline_cls=VlmPipeline,
+                            pipeline_options=pipeline_options,
+                        )
                     }
                 )
                 try:
